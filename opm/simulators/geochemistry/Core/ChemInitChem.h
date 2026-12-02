@@ -225,6 +225,7 @@ class InitChem
     void init_mineral_vector_in_correct_order();
 
     void check_gas_phase_for_equilibrium_phases(const std::vector<std::string>& gas_phase, const std::vector<std::string>& buffer);
+    void add_water_vapour_to_gas_phase();
 
     void init_chemistry_hkf();
     void init_chemistry_hkf(const ChemTable& SM_basis, const ChemTable& SM_all, const ChemTable& SM_mineral);
