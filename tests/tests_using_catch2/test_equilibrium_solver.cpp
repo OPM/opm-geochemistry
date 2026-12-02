@@ -251,9 +251,12 @@ CarbonBalance carbonBalance(const CarbonateGasCase& testcase)
 
 TEST_CASE("Carbon balance with a carbonate mineral and a CO2 gas phase")
 {
-    // The equilibrium solver converges the residuals to about 1e-6 mol/L; the
-    // bug produced an error equal to all the gas carbon, about 1.4e-2 mol/L.
-    static constexpr double c_tolerance = 1.0e-5;
+    // The bug produced an error equal to all the gas carbon, about 1.4e-2 mol/L.
+    // A correct solution gives an error of about 1e-5 mol/L: the solver converges
+    // the residuals to about 1e-6 mol/L, and the gas carbon here is computed as
+    // an ideal gas, p/(RT), while the solver uses p/(ZRT) with the Peng-Robinson
+    // Z factor (a difference of about 1e-3 relative).
+    static constexpr double c_tolerance = 5.0e-5;
 
     const CarbonateGasCase ca_cald     ("ca_cald_gas",      "Ca+2",  "CALd",      true);
     const CarbonateGasCase cad_calcited("cad_calcited_gas", "Cad+2", "CALCITEd",  true);
