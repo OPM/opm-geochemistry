@@ -668,6 +668,14 @@ void GCSolver::newton_ah_log(const RealVec& x, RealVec& Fchem, double** jacobi)
             // 18/7-22: Removed frac_DL_-factor.
             delta_calc_[i+1] -= Vchem_->ctot_dl_excess_[Vchem_->pos_rock_[i]];
         }
+
+        // A basis species switched to a mineral keeps its total amount, so the
+        // amount held in a gas phase must also be taken out of its balance.
+        // Otherwise that amount ends up in the mineral, and mass is not conserved.
+        if (Vchem_->size_gase_phase_ > 0)
+        {
+            calc_F_gas_phase(i, Vchem_->pos_rock_[i], delta_calc_);
+        }
     }
 
     // Calculate F_j = c_tot_j - m_j - sum_i^N_rb M_ij delta_i-sum_i^Nx SM_i,j x_i.
@@ -748,6 +756,10 @@ void GCSolver::newton_ah_log(const RealVec& x, RealVec& Fchem, double** jacobi)
                 {
                     calc_jacobi_spec(j, pos_rock_j, q, Vchem_->pos_mass_[q], Jacobi_dum_, mpow_, smpow_);
                     calc_jacobi_sup_min(j, pos_rock_j, q, Vchem_->pos_mass_[q], Jacobi_dum_);
+                    if (Vchem_->size_gase_phase_ > 0)
+                    {
+                        calc_jacobi_gas_phase(j, pos_rock_j, q, Vchem_->pos_mass_[q], Jacobi_dum_);
+                    }
                 }
 
                 for (int q = 0; q < Vchem_->size_gas_; ++q)
@@ -765,6 +777,15 @@ void GCSolver::newton_ah_log(const RealVec& x, RealVec& Fchem, double** jacobi)
                                         Vchem_->size_mass_ + Vchem_->surface_flag_ + q,
                                         Vchem_->pos_rock_[Vchem_->pos_rel_gas_[q]],
                                         Jacobi_dum_);
+
+                    if (Vchem_->size_gase_phase_ > 0)
+                    {
+                        calc_jacobi_gas_phase(j,
+                                              pos_rock_j,
+                                              Vchem_->size_mass_ + Vchem_->surface_flag_ + q,
+                                              Vchem_->pos_rock_[Vchem_->pos_rel_gas_[q]],
+                                              Jacobi_dum_);
+                    }
                 }
             }
         }
@@ -851,6 +872,15 @@ void GCSolver::newton_ah_log(const RealVec& x, RealVec& Fchem, double** jacobi)
                                         Vchem_->size_mass_ + Vchem_->surface_flag_ + q,
                                         Vchem_->pos_rock_[Vchem_->pos_rel_gas_[q]],
                                         jacobi);
+                }
+
+                if (Vchem_->size_gase_phase_ > 0)
+                {
+                    calc_jacobi_gas_phase(j,
+                                          pos_mass_j,
+                                          Vchem_->size_mass_ + Vchem_->surface_flag_ + q,
+                                          Vchem_->pos_rock_[Vchem_->pos_rel_gas_[q]],
+                                          jacobi);
                 }
             }
         }
@@ -1469,8 +1499,11 @@ void GCSolver::calc_jacobi_sup_min(int j, int pos, int q, int pos_q, double** ja
 void GCSolver::calc_jacobi_gas_phase(int j, int pos, int q, int pos_q, double** jacobi) const
 {
     double g_tmp_q = 0.0;
-    const double fact = 1e-3* Vchem_->gas_phase_frac_ / (PhysicalConstants::IdealGasConstant * Vchem_->Temp_[gFluidPhase::GAS]) * PhysicalConstants::atmospheric_pressure/Z_factor_gas_;
+    const double fact = 1e-3* Vchem_->gas_phase_frac_ / (PhysicalConstants::IdealGasConstant * Vchem_->Temp_[gFluidPhase::GAS]) * PhysicalConstants::standard_gas_pressure/Z_factor_gas_;
 
+    // F_j -= M[g][pos] * 10^SI_g * fact / fugacity_g, so
+    // dF_j/dlog10(x_q) = -ln(10) * M[g][pos] * 10^SI_g * fact / fugacity_g * dSI_g/dlog10(x_q),
+    // with dSI_g/dlog10(x_q) = sum_p M[g][p] * beta_bas_inv[p][pos_q].
     for(int gas_i=0; gas_i < Vchem_->size_gase_phase_; ++gas_i)
     {
         int pos_gas = Vchem_->pos_gas_phase_[gas_i];
@@ -1481,20 +1514,20 @@ void GCSolver::calc_jacobi_gas_phase(int j, int pos, int q, int pos_q, double** 
             dd = 0.0;
             for(int p=0; p < Vchem_->size_; ++p)
             {
-                dd += Vchem_->ICS_->SM_mineral_->M_[pos_gas][p]*Vchem_->beta_bas_inv_[p][pos];
+                dd += Vchem_->ICS_->SM_mineral_->M_[pos_gas][p]*Vchem_->beta_bas_inv_[p][pos_q];
             }
 
         }
         else
         {
-            dd = Vchem_->ICS_->SM_mineral_->M_[pos_gas][pos];
+            dd = Vchem_->ICS_->SM_mineral_->M_[pos_gas][pos_q];
         }
 
         const double SI = Vchem_->ICS_->SM_mineral_->log_a_[pos_gas]; // log10(IAP/K)
         const double omega = POW10(SI); // IAP/K (saturation state)
         double fugacity = Vchem_->ICS_->SM_mineral_->fugacity_[pos_gas];
 
-        g_tmp_q += fact*Vchem_->ICS_->SM_mineral_->M_[pos_gas][pos_q]*omega*dd / fugacity;
+        g_tmp_q += fact*Vchem_->ICS_->SM_mineral_->M_[pos_gas][pos]*omega*dd / fugacity;
 
     }
 
