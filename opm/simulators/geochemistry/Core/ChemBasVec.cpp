@@ -965,6 +965,13 @@ void BasVec::write_info(BasVecInfo* info){
         species_properties.insert({std::make_pair(basis_species, "c_dl"), ctot_dl_excess_[i]});
     }
 
+    // Gas phase (GAS_PHASE keyword): partial pressure [Pa] of each gas
+    for (int i = 0; i < size_gase_phase_; ++i)
+    {
+        const std::string gas_name = ICS_->SM_mineral_->row_name_[pos_gas_phase_[i]];
+        species_properties.insert({std::make_pair(gas_name, "partial_pressure"), gas_phase_pressure_[i]});
+    }
+
     info->species_properties_ = species_properties;
 
 }
