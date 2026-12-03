@@ -22,6 +22,7 @@ set(CATCH2_SOURCE_FILES
     test_brent.cpp
     test_cubicrootsolver.cpp
     test_equilibrium_solver.cpp
+    test_gas_phase.cpp
     test_gauss_legendre.cpp
     test_geochem_phases.cpp
     test_input_reader.cpp
