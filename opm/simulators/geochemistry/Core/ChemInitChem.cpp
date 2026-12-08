@@ -23,6 +23,8 @@
 */
 #include <opm/simulators/geochemistry/Core/ChemInitChem.h>
 
+#include <algorithm>
+
 // CONSTRUCTORS
 
 InitChem::InitChem(_constructor_tag,
@@ -829,6 +831,9 @@ void InitChem::init_chemistry_hkf()
 
 
 
+    // A gas phase in contact with water always holds water vapour
+    add_water_vapour_to_gas_phase();
+
     // If a gas phase is defined
     check_gas_phase_for_equilibrium_phases(gas_phase_name_, buffer_name_);
     check_gas_phase_for_equilibrium_phases(gas_phase_name_, sup_min_name_);
@@ -1341,6 +1346,60 @@ void InitChem::add_mineral_phases(const std::vector<std::string>& buffer)
 
     } // end current mineral phase
 }
+/**
+ * A gas phase in contact with water always holds water vapour. Add H2O,g to the
+ * gas phase if the user has not listed it, so that its partial pressure follows
+ * from equilibrium with the water (a_w * Psat / fugacity coefficient). Without it,
+ * the total pressure of the gas phase (which is also the water pressure) goes to
+ * zero when the other gases dissolve, below the saturation pressure of water.
+ * The initial pressure is zero; the solver calculates it.
+ */
+void InitChem::add_water_vapour_to_gas_phase()
+{
+    static const std::string water_vapour = "H2O,g";
+
+    if (size_gas_phase_ < 1)
+    {
+        return;
+    }
+
+    // Compare database rows, not names: the user may refer to the same species
+    // by its nickname (e.g. H2O(g)), which get_row_index also matches.
+    const int water_vapour_row = Mineral_db_->get_row_index(water_vapour);
+    if (water_vapour_row < 0)
+    {
+        error_and_exit("{:s} does not exist in the geochemical database!", water_vapour);
+    }
+    const auto is_water_vapour = [&](const std::string& name)
+    {
+        return Mineral_db_->get_row_index(name) == water_vapour_row;
+    };
+    for (const auto* names : {&gas_phase_name_, &buffer_name_, &sup_min_name_})
+    {
+        // Listed in the gas phase already, or as an equilibrium or kinetic phase
+        if (std::any_of(names->begin(), names->end(), is_water_vapour))
+        {
+            return;
+        }
+    }
+
+    if (PRINT_DEBUG_CHEM_)
+    {
+        fmt::print("Add {} to the gas phase.\n", water_vapour);
+    }
+
+    gas_phase_name_.push_back(water_vapour);
+    if (static_cast<std::size_t>(size_gas_phase_) < gas_phase_pressure_.size())
+    {
+        gas_phase_pressure_[size_gas_phase_] = 0.0;
+    }
+    else
+    {
+        gas_phase_pressure_.push_back(0.0);
+    }
+    ++size_gas_phase_;
+}
+
 void InitChem::check_gas_phase_for_equilibrium_phases(const std::vector<std::string>& gas_phase, const std::vector<std::string>& buffer)
 {
     if (gas_phase.size() < 1)
