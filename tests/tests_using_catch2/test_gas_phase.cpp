@@ -7,6 +7,7 @@
 
 #include <sstream>
 #include <string>
+#include <utility>
 
 #include <opm/simulators/geochemistry/Thermo/hkf.h>
 
@@ -75,5 +76,13 @@ TEST_CASE("Gas phase holds water vapour")
         REQUIRE_NOTHROW(P = totalPressure(HeadspaceCase("CO2,g", 2.0e4)));
         CHECK(P - p_sat > 5.0e3);
         CHECK(P - p_sat < 2.0e4);
+    }
+
+    // Water vapour listed by its nickname, H2O(g), is the same database row as
+    // H2O,g, so it must not be added a second time.
+    {
+        double P = 0.0;
+        REQUIRE_NOTHROW(P = totalPressure(HeadspaceCase("H2O(g)", 1.0e3)));
+        CHECK_THAT(P, Catch::Matchers::WithinRel(p_sat, 2.0e-3));
     }
 }

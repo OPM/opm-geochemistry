@@ -1363,9 +1363,16 @@ void InitChem::add_water_vapour_to_gas_phase()
         return;
     }
 
-    const auto is_water_vapour = [](const std::string& name)
+    // Compare database rows, not names: the user may refer to the same species
+    // by its nickname (e.g. H2O(g)), which get_row_index also matches.
+    const int water_vapour_row = Mineral_db_->get_row_index(water_vapour);
+    if (water_vapour_row < 0)
     {
-        return to_upper_case(name) == to_upper_case(water_vapour);
+        error_and_exit("{:s} does not exist in the geochemical database!", water_vapour);
+    }
+    const auto is_water_vapour = [&](const std::string& name)
+    {
+        return Mineral_db_->get_row_index(name) == water_vapour_row;
     };
     for (const auto* names : {&gas_phase_name_, &buffer_name_, &sup_min_name_})
     {
